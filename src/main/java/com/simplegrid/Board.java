@@ -8,6 +8,7 @@ public class Board
     private final int width, height;
     private final Cell[][] cells;
     private final double trapRatio;
+    private final double healRatio;
 
     @Getter
     private Position start;
@@ -15,18 +16,19 @@ public class Board
     @Getter
     private Position treasure;
 
-    private Board(int width, int height, double trapRatio)
+    private Board(int width, int height, double trapRatio, double healRatio)
     {
         this.width = width;
         this.height = height;
         this.trapRatio = trapRatio;
+        this.healRatio = healRatio;
         this.cells = new Cell[height][width];
     }
 
     // Pirmas etapas (matosi lobis)
-    public static Board firstStage(int w, int h, double trapRatio, Random rng)
+    public static Board firstStage(int w, int h, double trapRatio, double healRatio, Random rng)
     {
-        Board b = new Board(w, h, trapRatio);
+        Board b = new Board(w, h, trapRatio, healRatio);
         b.fillEmpty();
         b.start = new Position(0, 0);
         b.set(b.start, new StartCell());
@@ -35,13 +37,14 @@ public class Board
         {
             b.treasure = new Position(rng.nextInt(w), rng.nextInt(h));
         }
-        while (b.treasure.equals(b.start));
+        while (b.treasure.equals(b.start)); // garantuoja, kad nebūtų 0,0 pozicijoje
         b.set(b.treasure, new TreasureCell());
         b.scatterTraps(rng);
+        b.scatterHeals(rng);
         return b;
     }
 
-    // Antram etapui – tik iš naujo išmėtom spąstus (T neberodomas)
+    // Antram etapui – tik iš naujo išmėtom spąstus
     public void regenerateTraps(Random rng)
     {
         // nuvalom viską, išskyrus S (startą)
@@ -52,6 +55,7 @@ public class Board
                 if (!p.equals(start)) cells[y][x] = new EmptyCell();
             }
         scatterTraps(rng);
+        scatterHeals(rng);
     }
 
     private void fillEmpty()
@@ -72,6 +76,20 @@ public class Board
             if (p.equals(start) || p.equals(treasure)) continue;
             if (!(cells[y][x] instanceof EmptyCell)) continue;
             cells[y][x] = new TrapCell();
+            placed++;
+        }
+    }
+    private void scatterHeals(Random rng)
+    {
+        int total = (int) Math.round(width * height * healRatio);
+        int placed = 0, tries = 0;
+        while (placed < total && tries++ < width * height * 10)
+        {
+            int x = rng.nextInt(width), y = rng.nextInt(height);
+            Position p = new Position(x, y);
+            if (p.equals(start) || p.equals(treasure)) continue;
+            if (!(cells[y][x] instanceof EmptyCell)) continue;
+            cells[y][x] = new HealCell();
             placed++;
         }
     }

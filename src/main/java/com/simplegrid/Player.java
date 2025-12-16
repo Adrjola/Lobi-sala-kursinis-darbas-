@@ -18,6 +18,7 @@ public class Player
         this.supplies = supplies;
     }
 
+    public void incLife()   { lives++;}
     public void decLife()   { lives--; }
     public void decSupply() { supplies--; }
     public boolean alive()  { return lives > 0; }

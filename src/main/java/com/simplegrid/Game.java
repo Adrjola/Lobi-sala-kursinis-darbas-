@@ -12,15 +12,16 @@ public class Game
     static final double TRAP_RATIO = 0.18;
     static final int START_LIVES = 3;
     static final int START_SUPPLIES = 30;
+    static final double HEAL_RATIO = 0.2;
 
-    enum Phase { TO_TREASURE, BACK_TO_START }
+    // Dabartinė žaidimo būsena (State pattern)
+    private GamePhase phase = new ToTreasurePhase();
 
     private final Scanner in = new Scanner(System.in);
     private final Random rng = new Random();
 
     private Board board;
     private Player player;
-    private Phase phase = Phase.TO_TREASURE;
     private boolean running = true;
     private String lastMsg = "";
 
@@ -31,7 +32,7 @@ public class Game
 
     private void start()
     {
-        board = Board.firstStage(WIDTH, HEIGHT, TRAP_RATIO, rng);
+        board = Board.firstStage(WIDTH, HEIGHT, TRAP_RATIO, HEAL_RATIO, rng);
         player = new Player(board.getStart(), START_LIVES, START_SUPPLIES);
         println("Tikslas: nueiti iki T, tada grizti i S nemires. WASD judejimas, Q – iseiti.");
         loop();
@@ -77,29 +78,18 @@ public class Game
             message("Badauji! -1 gyvybe.");
         }
 
-        // Langelio efektas
+        // Langelio efektas // Polimorfizmas
         board.cellAt(next).onEnter(this, next);
 
-        // Pergalės sąlygos
-        if (phase == Phase.TO_TREASURE && next.equals(board.getTreasure()))
-        {
-            message("Radai lobi! Lenta permaisoma – grizk i S.");
-            board.regenerateTraps(rng);
-            phase = Phase.BACK_TO_START;
-        }
-        else if (phase == Phase.BACK_TO_START && next.equals(board.getStart()))
-        {
-            draw();
-            println("Grizai su lobiu – LAIMETA!");
-            running = false;
-        }
+        // Fazės (state) logika po ėjimo // Polimorfizmas
+        phase.afterMove(this, next);
     }
 
     void draw()
     {
         println("");
-        println("HP: " + player.getLives() + "  Atsargos: " + player.getSupplies() + "  Tikslas: " + (phase == Phase.TO_TREASURE ? "T" : "S"));
-        println(board.render(player.getPos(), phase == Phase.TO_TREASURE));
+        println("HP: " + player.getLives() + "  Atsargos: " + player.getSupplies() + "  Tikslas: " + phase.targetSymbol());
+        println(board.render(player.getPos(), phase.showTreasure()));
         if (!lastMsg.isEmpty())
         {
             println(lastMsg);
@@ -107,6 +97,10 @@ public class Game
         }
     }
 
+    void healPlayer(int points)
+    {
+        for (int i = 0; i < points; i++) player.incLife();
+    }
     // API, kurį naudoja langeliai
     void damagePlayer(int points)
     {
@@ -127,4 +121,76 @@ public class Game
     {
         System.out.println(s);
     }
+
+
+    // Bendra fazių sąsaja – State interfeisas
+    private interface GamePhase {
+        // Ką daryti po kiekvieno žaidėjo ėjimo į poziciją newPos
+        void afterMove(Game game, Position newPos);
+
+        // Koks simbolis rodomas kaip tikslas HUD'e ('T' arba 'S')
+        char targetSymbol();
+
+        // Ar šioje fazėje lentoje rodomas lobis T
+        boolean showTreasure();
+    }
+
+    // Pirma fazė – link lobio (T)
+    private static class ToTreasurePhase implements GamePhase
+    {
+
+        @Override
+        public void afterMove(Game game, Position newPos)
+        {
+            // Jei pasiekėm lobį – perjungiame žaidimą į antrą fazę
+            if (newPos.equals(game.board.getTreasure()))
+            {
+                game.message("Radai lobi! Lenta permaisoma – grizk i S");
+                game.board.regenerateTraps(game.rng);
+                game.phase = new BackToStartPhase();
+            }
+        }
+
+        @Override
+        public char targetSymbol()
+        {
+            return 'T';
+        }
+
+        @Override
+        public boolean showTreasure()
+        {
+            return true;    // šitoje fazėje lobis matomas
+        }
+    }
+
+    // Antra fazė – grįžimas į startą (S)
+    private static class BackToStartPhase implements GamePhase
+    {
+
+        @Override
+        public void afterMove(Game game, Position newPos)
+        {
+            // Jei grįžom į starto langelį – laimėjom
+            if (newPos.equals(game.board.getStart()))
+            {
+                game.draw();
+                game.println("Grizai su lobiu – LAIMEJAI!");
+                game.running = false;
+            }
+        }
+
+        @Override
+        public char targetSymbol()
+        {
+            return 'S';
+        }
+
+        @Override
+        public boolean showTreasure()
+        {
+            return false;   // antrame etape lobio neberodom
+        }
+    }
+
 }
